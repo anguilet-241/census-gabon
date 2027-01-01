@@ -4,7 +4,7 @@ Programme d'enquêtes.
 
 ## Déploiement derrière Cloudflare Tunnel
 
-Le workflow `.github/workflows/deploy-cloudflare-tunnel.yml` extrait l'application de `1 census-gabon.zip`, vérifie la syntaxe Node.js, transfère une release par SSH et redémarre `census-gabon.service`. Il conserve la configuration et les données sous `DEPLOY_PATH/shared`, et revient à la release précédente si le contrôle de santé local échoue. Le workflow ne crée pas le serveur ni le tunnel Cloudflare : ils doivent déjà être configurés.
+Le workflow `.github/workflows/deploy-cloudflare-tunnel.yml` extrait l'application de `1 census-gabon.zip`, vérifie la syntaxe Node.js, transfère une release par SSH et redémarre `census-gabon.service`. Il conserve la configuration et les données sous `DEPLOY_PATH/shared`, et tente de restaurer la release précédente si le contrôle de santé local échoue. Le workflow ne crée pas le serveur ni le tunnel Cloudflare : ils doivent déjà être configurés.
 
 ### Préparer le serveur
 
