@@ -14,7 +14,7 @@ Le serveur local utilise `DB_DRIVER=local` par défaut. La configuration Supabas
 
 ## Déployer sur Cloudflare Workers
 
-`src/index.mjs` porte l'API et `public/` contient l'interface. `wrangler.jsonc` sert les fichiers statiques depuis Workers Assets, dirige `/api/*` vers l'API Worker, déclare `previews: {}` et active `preview_urls` pour les URL Workers.dev des previews. Les comptes et fiches sont stockés dans Supabase via son API REST; la clé de service Supabase reste un secret Worker et n'est jamais envoyée au navigateur.
+`src/index.mjs` porte l'API et `public/` contient l'interface. `wrangler.jsonc` sert les fichiers statiques depuis Workers Assets, dirige `/api/*` vers l'API Worker, déclare `previews: {}`, active les URL `workers.dev` pour le Worker et active `preview_urls` pour les previews. Il faut aussi activer le domaine `workers.dev` dans le tableau de bord Cloudflare du compte, ou configurer un domaine de preview. Les comptes et fiches sont stockés dans Supabase via son API REST; la clé de service Supabase reste un secret Worker et n'est jamais envoyée au navigateur.
 
 1. Dans le SQL Editor du projet Supabase, exécuter `schema.sql`. Les tables existantes ne sont pas supprimées ni vidées.
 2. Dans **Settings → Secrets and variables → Actions** du dépôt, créer ces secrets :
