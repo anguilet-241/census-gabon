@@ -1,32 +1,42 @@
 # Census Gabon
 
-Programme d'enquêtes.
+Application d'enquêtes avec interface web, API et stockage Supabase. Les vrais fichiers du projet sont versionnés ici (`public/`, `src/`, `schema.sql`); le ZIP d'origine est conservé pour référence.
 
-## Déploiement derrière Cloudflare Tunnel
+## Exécuter localement
 
-Le workflow `.github/workflows/deploy-cloudflare-tunnel.yml` extrait l'application de `1 census-gabon.zip`, vérifie la syntaxe Node.js, transfère une release par SSH et redémarre `census-gabon.service`. Il conserve la configuration et les données sous `DEPLOY_PATH/shared`, et tente de restaurer la release précédente si le contrôle de santé local échoue. Le workflow ne crée pas le serveur ni le tunnel Cloudflare : ils doivent déjà être configurés.
+Node.js 18+ :
 
-### Préparer le serveur
+```sh
+node server.js
+```
 
-- Installer Node.js 18+, `rsync`, `curl` et `sudo`.
-- Configurer `census-gabon.service` pour lancer `node server.js` depuis `DEPLOY_PATH/current`, écouter sur le port 3000 et démarrer après chaque redémarrage du serveur.
-- Créer `DEPLOY_PATH/shared/.env` avec `DB_DRIVER=supabase` et `SUPABASE_URL`/`SUPABASE_KEY`, ou avec `DB_DRIVER=postgres` et `DATABASE_URL`. Pour PostgreSQL, installer `pg` dans `DEPLOY_PATH/shared/node_modules`.
-- Le compte SSH de déploiement doit pouvoir écrire dans `DEPLOY_PATH` et exécuter sans invite `sudo systemctl restart census-gabon.service` ainsi que `sudo systemctl is-active --quiet census-gabon.service`.
-- Configurer le tunnel Cloudflare pour acheminer le nom d'hôte public vers `http://localhost:3000`, puis vérifier que `cloudflared` reste actif après redémarrage.
-- Créer la base Supabase/PostgreSQL et appliquer `schema.sql` avant le premier déploiement. Changez le mot de passe initial de l'administrateur avant d'exposer le service au public.
+Le serveur local utilise `DB_DRIVER=local` par défaut. La configuration Supabase et le pilote local historique sont dans `db/`.
 
-### Configurer GitHub
+## Déployer sur Cloudflare Workers
 
-Dans **Settings → Secrets and variables → Actions**, ajouter ces variables du dépôt :
+`src/index.mjs` porte l'API et `public/` contient l'interface. `wrangler.jsonc` sert les fichiers statiques depuis Workers Assets et dirige `/api/*` vers l'API Worker. Les comptes et fiches sont stockés dans Supabase via son API REST; la clé de service Supabase reste un secret Worker et n'est jamais envoyée au navigateur.
 
-- `DEPLOY_HOST` : nom DNS ou adresse du serveur SSH.
-- `DEPLOY_USER` : compte SSH de déploiement.
-- `DEPLOY_PATH` : chemin absolu, par exemple `/opt/census-gabon`.
-- `DEPLOY_HEALTHCHECK_URL` (facultatif) : URL publique complète du site Cloudflare; si renseignée, le workflow la vérifie après le déploiement.
+1. Dans le SQL Editor du projet Supabase, exécuter `schema.sql`. Les tables existantes ne sont pas supprimées ni vidées.
+2. Dans **Settings → Secrets and variables → Actions** du dépôt, créer ces secrets :
+   - `CLOUDFLARE_API_TOKEN` : jeton Cloudflare limité à l'édition des Workers pour le compte concerné.
+   - `CLOUDFLARE_ACCOUNT_ID` : identifiant du compte Cloudflare.
+   - `SUPABASE_URL` : URL HTTPS du projet Supabase.
+   - `SUPABASE_SERVICE_ROLE_KEY` : clé serveur Supabase (service role/secret), jamais une clé publique.
+   - `SESSION_SECRET` : valeur aléatoire d'au moins 32 caractères.
+   - `ADMIN_EMAIL` : adresse du compte administrateur initial.
+   - `ADMIN_INITIAL_PASSWORD` : mot de passe initial fort, utilisé uniquement si ce compte n'existe pas déjà.
+3. Vérifier les comptes Supabase déjà présents avant de publier le Worker. Les comptes encore sur le mot de passe initial et `must_change=true` peuvent se connecter une première fois avec ce mot de passe et devront le remplacer. Les anciens hachages `scrypt` des comptes qui ont déjà choisi leur mot de passe ne peuvent pas être vérifiés par ce Worker : il répond explicitement qu'une migration est requise, sans effacer ni modifier le compte. Réinitialiser ces mots de passe de manière contrôlée avant mise en production; ne pas exposer le site tant que le compte administrateur n'est pas accessible.
+4. Ouvrir une PR vers `main` : les tests et la vérification de syntaxe s'exécutent sans déployer. Après fusion sur `main`, GitHub Actions déploie le Worker et renseigne les secrets. Le workflow peut aussi être lancé depuis **Actions → Test and deploy Census Gabon Worker → Run workflow**.
 
-Ajouter ces secrets du dépôt :
+Cloudflare Workers Builds peut aussi être déjà relié au dépôt. Avant de fusionner et d'activer ce workflow, suspendre l'ancien déploiement automatique Cloudflare pour éviter deux déploiements concurrents du même Worker. Le déploiement sera alors piloté uniquement par GitHub Actions.
 
-- `DEPLOY_SSH_PRIVATE_KEY` : clé privée dédiée au déploiement.
-- `DEPLOY_KNOWN_HOSTS` : entrée de clé d'hôte SSH vérifiée pour `DEPLOY_HOST`.
+Pour réinitialiser le mot de passe d'un compte existant qui a déjà quitté l'état initial, lancer `node scripts/prepare-worker-password-reset.mjs` dans un terminal local de confiance. L'outil demande l'adresse et un mot de passe temporaire sans l'afficher, puis génère une mise à jour SQL du hachage sans toucher au compte, à son rôle ni aux fiches. Vérifier que Supabase met à jour exactement un compte et transmettre le mot de passe au titulaire par un canal sûr; son prochain login lui imposera un nouveau mot de passe. Répéter cette opération uniquement pour les comptes identifiés et autorisés.
 
-Un push sur `main` qui modifie `1 census-gabon.zip` déclenche le déploiement. Il est aussi possible de le lancer manuellement depuis l'onglet **Actions**.
+## Vérification
+
+```sh
+npm run build
+npm test
+```
+
+Une fois déployé, vérifier l'URL Workers fournie par Cloudflare, l'affichage de la page de connexion et le parcours de connexion/changement de mot de passe avec un compte de test. La géolocalisation ne fonctionne qu'en contexte HTTPS et après autorisation du navigateur.

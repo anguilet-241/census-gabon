@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Census Gabon</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="intro">
+  <div class="ring"><img id="seal" src="img/sceau.png" alt="Sceau de la République"><span id="nophoto">Sceau officiel<br>img/sceau.png</span></div>
+  <h1>République Gabonaise</h1><p>Union · Travail · Justice</p>
+  <div class="flag"><i></i><i></i><i></i></div>
+</div>
+
+<main id="login" hidden>
+  <form id="loginForm" class="card">
+    <h2>Census Gabon</h2><p>Espace administrateur</p>
+    <label>E-mail<input name="email" type="email" required autocomplete="username"></label>
+    <label>Mot de passe<input name="password" type="password" required autocomplete="current-password"></label>
+    <button>Se connecter</button><output id="loginError"></output>
+  </form>
+</main>
+
+<main id="change" hidden>
+  <form id="changeForm" class="card">
+    <h2>Nouveau mot de passe</h2><p>Obligatoire à la première connexion (10 caractères minimum).</p>
+    <label>Nouveau mot de passe<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+    <label>Confirmation<input name="confirm" type="password" required autocomplete="new-password"></label>
+    <button>Enregistrer</button><output id="changeError"></output>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header><b>CENSUS<br>GABON</b><input id="search" type="search" placeholder="Rechercher un ménage, îlot, bâtiment…"><button id="addUser" hidden>+ Compte</button><button id="logout">Quitter</button></header>
+  <p class="proto">Prototype, non officiel</p>
+  <section class="hero"><h2><span id="hello"></span></h2><div id="stats"></div></section>
+  <nav id="actions"></nav>
+  <section id="listBox"><h3 id="listTitle">Dernières fiches</h3><ul id="list"></ul></section>
+  <footer><button data-view="all">Accueil</button><button data-view="ilot">Cartographie</button><button data-view="signalement">Signalements</button></footer>
+</div>
+
+<dialog id="dlg"><form id="recordForm">
+  <h3 id="dlgTitle"></h3>
+  <label>Nom / référence<input name="nom" required></label>
+  <label>Zone / îlot<input name="zone" required></label>
+  <label>Notes<textarea name="notes" rows="3"></textarea></label>
+  <label class="check"><input type="checkbox" name="pause"> Mettre en pause</label>
+  <button type="button" id="gps">Ajouter ma position GPS</button><output id="pos"></output>
+  <div class="row"><button type="button" id="cancel">Annuler</button><button>Enregistrer</button></div>
+</form></dialog>
+<script src="app.js"></script>
+</body></html>

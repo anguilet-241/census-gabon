@@ -1,0 +1,8 @@
+{
+  "name": "census-gabon",
+  "private": true,
+  "scripts": {
+    "build": "node --check src/index.mjs",
+    "test": "node --test"
+  }
+}
