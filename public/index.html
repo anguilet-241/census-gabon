@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Plateforme de recensement et de cartographie des zones au Gabon.">
+<meta name="theme-color" content="#0a1a3f">
+<title>Census Gabon</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="intro">
+  <div class="ring"><img id="seal" src="/img/sceau.png" alt="Armoiries de la République Gabonaise"><span id="nophoto">Sceau officiel<br>img/sceau.png</span></div>
+  <h1>République Gabonaise</h1><p>Union · Travail · Justice</p>
+  <div class="flag"><i></i><i></i><i></i></div>
+</div>
+
+<main id="login" hidden>
+  <form id="loginForm" class="card">
+    <h2>Census Gabon</h2><p>Espace administrateur</p>
+    <label>E-mail<input name="email" type="email" required autocomplete="username"></label>
+    <label>Mot de passe<input name="password" type="password" required autocomplete="current-password"></label>
+    <button>Se connecter</button><output id="loginError"></output>
+  </form>
+</main>
+
+<main id="change" hidden>
+  <form id="changeForm" class="card">
+    <h2>Nouveau mot de passe</h2><p>Obligatoire à la première connexion (10 caractères minimum).</p>
+    <label>Nouveau mot de passe<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+    <label>Confirmation<input name="confirm" type="password" required autocomplete="new-password"></label>
+    <button>Enregistrer</button><output id="changeError"></output>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <div class="logo"><i></i><b>CENSUS<br>GABON</b></div>
+    <input id="search" type="search" placeholder="Rechercher un ménage, îlot, bâtiment, véhicule…">
+    <button id="bell" type="button" aria-label="Alertes"><svg data-icon="bell"></svg><em id="badge"></em></button>
+    <button id="bubble" type="button" popovertarget="profil"><img id="crest" alt=""><span><b id="who"></b><small id="where"></small></span></button>
+  </header>
+  <div id="profil" popover><img id="bigCrest" alt=""><p id="details"></p><button id="addUser" hidden>+ Compte</button><button id="logout">Quitter</button></div>
+  <p class="proto">Prototype de démonstration, non officiel</p>
+
+  <section class="hero">
+    <h2><span id="hello"></span> <button id="eye" type="button" aria-label="Masquer ou afficher les chiffres" aria-pressed="false"><svg data-icon="eye"></svg></button></h2>
+    <div id="stats">
+      <div class="card-stat"><h4>Ménages &amp; Îlots</h4>Ménages recensés<strong id="nMen"></strong>Îlots enregistrés<strong id="nIlot"></strong></div>
+      <div class="card-stat"><h4>Questionnaires</h4>Complétés<strong id="nDone"></strong>En pause<strong id="nPause"></strong></div>
+      <button type="button" class="card-stat" data-new="batiment">Bâtiments &amp; Étages<strong id="nBat"></strong><small>+ Ajouter</small></button>
+      <button type="button" class="card-stat" data-new="vehicule">Véhicules recensés<strong id="nVeh"></strong><small>+ Ajouter</small></button>
+    </div>
+    <button type="button" class="more" data-view="all">Plus de détails sur la zone de dénombrement ›</button>
+  </section>
+
+  <nav id="actions"></nav>
+
+  <div class="lower">
+    <section class="zone" role="button" tabindex="0"><img id="zoneCrest" alt=""><div><b>ZONE DE DÉNOMBREMENT :<br><span id="zoneName"></span></b><small>Ouvrir la carte satellite ›</small></div></section>
+    <nav id="quick"></nav>
+  </div>
+
+  <section id="listBox"><h3 id="listTitle"></h3><ul id="list"></ul></section>
+
+  <footer>
+    <button type="button" data-view="all"><svg data-icon="home"></svg>Accueil</button>
+    <button type="button" data-view="ilot"><svg data-icon="map"></svg>Cartographie</button>
+    <button type="button" data-view="signalement"><svg data-icon="bell"></svg>Signalements</button>
+    <button type="button" popovertarget="profil"><svg data-icon="user"></svg>Mon Compte</button>
+  </footer>
+</div>
+
+<dialog id="mapDlg">
+  <div class="bar"><button type="button" id="back">‹ Retour</button><select id="mapZone" aria-label="Province"></select><button type="button" id="mapClose">Fermer</button></div>
+  <div class="bar"><b id="crumbs"></b></div>
+  <div id="map"><div id="tiles"></div><svg id="overlay"></svg>
+    <div class="tools"><button type="button" id="zoomIn" aria-label="Zoomer">+</button><button type="button" id="zoomOut" aria-label="Dézoomer">−</button></div>
+    <p id="mapError" hidden>Images satellite indisponibles. Vérifiez votre connexion Internet.</p>
+    <small class="credit">Imagerie © Esri, Maxar · Limites : Natural Earth (approximatives)</small>
+  </div>
+  <div class="bar"><span id="mapInfo"></span></div>
+  <div class="bar"><button type="button" id="trace" hidden></button><button type="button" id="undo" hidden>Annuler le point</button><button type="button" id="finish" hidden>Terminer</button><button type="button" id="abort" hidden>Abandonner</button><button type="button" id="remove" hidden>Supprimer la zone</button><button type="button" id="here" hidden>Créer une fiche ici</button><button type="button" id="locate">Ma position</button></div>
+</dialog>
+
+<dialog id="zoneDlg"><form id="zoneForm">
+  <h3>Enregistrer la zone</h3>
+  <label>Nom (ex. SD-001, Îlot 04)<input name="name" required maxlength="60"></label>
+  <label>Agent responsable<select name="agent"></select></label>
+  <output id="zoneError"></output>
+  <div class="row"><button type="button" id="zoneCancel">Annuler</button><button>Enregistrer</button></div>
+</form></dialog>
+
+<dialog id="userDlg"><form id="userForm">
+  <h3>Nouveau compte</h3>
+  <label>E-mail<input name="email" type="email" required></label>
+  <label>Rôle<select name="role"><option value="agent">Agent</option><option value="administration">Administration</option></select></label>
+  <label>Province<select name="province" required><option value="">Choisir…</option></select></label>
+  <output id="userError"></output>
+  <div class="row"><button type="button" id="userCancel">Annuler</button><button>Créer</button></div>
+</form></dialog>
+
+<dialog id="dlg"><form id="recordForm">
+  <h3 id="dlgTitle"></h3>
+  <p id="warn" hidden></p>
+  <label>Nom / référence<input name="nom" required></label>
+  <label>Zone / îlot<input name="zone" required></label>
+  <label>Notes<textarea name="notes" rows="3"></textarea></label>
+  <label class="check"><input type="checkbox" name="pause"> Mettre en pause</label>
+  <button type="button" id="gps">Ajouter ma position GPS</button><output id="pos"></output>
+  <div class="row"><button type="button" id="cancel">Annuler</button><button>Enregistrer</button></div>
+</form></dialog>
+
+<script src="/js/geometry.js"></script>
+<script src="/js/app.js"></script>
+<script src="/js/geo-data.js"></script><script src="/js/map.js"></script>
+</body></html>

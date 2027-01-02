@@ -1,0 +1,14 @@
+{
+  "name": "census-gabon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Application de recensement du Gabon",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check password.js && node --check db/index.js && node --check db/local.js && node --check db/postgres.js && node --check db/supabase.js && node --check functions/api/[[path]].js && node --check public/js/app.js && node --check public/js/geo-data.js && node --check public/js/geometry.js && node --check public/js/map.js && node --check outils/reinitialiser.js",
+    "test": "node --test"
+  }
+}
