@@ -94,6 +94,66 @@ function decodeBase64Url(value) {
   return DECODER.decode(Uint8Array.from(binary, character => character.charCodeAt(0)));
 }
 
+async function supabaseRequest(env, resource, { method = 'GET', body, prefer } = {}) {
+  const key = env.SUPABASE_KEY;
+  const headers = new Headers({ apikey: key, Accept: 'application/json' });
+  if (key.startsWith('eyJ')) headers.set('Authorization', `Bearer ${key}`);
+  if (body !== undefined) {
+    headers.set('Content-Type', 'application/json');
+    headers.set('Prefer', prefer || 'return=representation');
+  }
+  const response = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/${resource}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (!response.ok)
+    throw new Error(`Supabase ${response.status}: ${await response.text()}`);
+  if (response.status === 204) return null;
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+function userPath(email, select = '*') {
+  return `users?select=${select}&email=eq.${encodeURIComponent(email)}&limit=1`;
+}
+
+async function getUser(env, email) {
+  return (await supabaseRequest(env, userPath(email)))[0] || null;
+}
+
+async function updateUser(env, email, patch) {
+  const path = userPath(email).replace('&limit=1', '');
+  return (await supabaseRequest(env, path, { method: 'PATCH', body: patch }))?.[0] || null;
+}
+
+async function listUsers(env) {
+  return supabaseRequest(env, 'users?select=email,role,province&order=email');
+}
+
+async function listRecords(env) {
+  const all = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await supabaseRequest(env,
+      `records?select=*&order=created_at.desc,id&limit=1000&offset=${offset}`);
+    all.push(...page);
+    if (page.length < 1000) return all;
+  }
+}
+
+async function allowLogin(env, ip) {
+  const now = Math.floor(Date.now() / 1000);
+  return supabaseRequest(env, 'rpc/census_allow_login', {
+    method: 'POST',
+    body: {
+      p_ip: ip,
+      p_now: now,
+      p_cutoff: now - LOGIN_WINDOW,
+      p_max_attempts: MAX_LOGIN_ATTEMPTS
+    }
+  });
+}
+
 async function sessionKey(secret) {
   return crypto.subtle.importKey('raw', ENCODER.encode(secret), {
     name: 'HMAC',
@@ -164,7 +224,7 @@ async function currentUser(request, env) {
   let email;
   try { email = decodeBase64Url(match[1]); }
   catch { return null; }
-  const user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
+  const user = await getUser(env, email);
   if (!user) return null;
   const signature = hexToBytes(match[3]);
   const key = await sessionKey(env.SESSION_SECRET);
@@ -173,38 +233,29 @@ async function currentUser(request, env) {
   return valid ? user : null;
 }
 
-async function ensureAdmin(db, address) {
+async function ensureAdmin(env, address) {
   const email = String(address || 'programmeur241@gmail.com').trim().toLowerCase();
-  let user = await db.prepare('SELECT email FROM users WHERE email = ?').bind(email).first();
+  let user = await getUser(env, email);
   if (!user) {
     const passwordHash = await hashPassword(DEFAULT_PASSWORD);
-    await db.prepare(`INSERT OR IGNORE INTO users(email,password_hash,role,province,must_change)
-      VALUES(?,?,'admin',NULL,1)`).bind(email, passwordHash).run();
-    user = await db.prepare('SELECT email FROM users WHERE email = ?').bind(email).first();
+    await supabaseRequest(env, 'users?on_conflict=email', {
+      method: 'POST',
+      prefer: 'resolution=ignore-duplicates,return=representation',
+      body: {
+        email,
+        password_hash: passwordHash,
+        role: 'admin',
+        province: null,
+        must_change: true
+      }
+    });
+    user = await getUser(env, email);
   }
   return user;
 }
 
-async function allowLogin(db, ip) {
-  const now = Math.floor(Date.now() / 1000);
-  const cutoff = now - LOGIN_WINDOW;
-  await db.prepare('INSERT OR IGNORE INTO login_attempts(ip,window_started,attempts) VALUES(?,?,0)')
-    .bind(ip, now).run();
-  await db.prepare(`UPDATE login_attempts
-    SET attempts = CASE WHEN window_started <= ? THEN 1 ELSE attempts + 1 END,
-        window_started = CASE WHEN window_started <= ? THEN ? ELSE window_started END
-    WHERE ip = ?`).bind(cutoff, cutoff, now, ip).run();
-  const result = await db.prepare('SELECT attempts FROM login_attempts WHERE ip = ?').bind(ip).first();
-  return result.attempts <= MAX_LOGIN_ATTEMPTS;
-}
-
 function recordFromRow(row) {
-  return { ...row, data: JSON.parse(row.data) };
-}
-
-async function listRecords(db) {
-  const { results } = await db.prepare('SELECT * FROM records ORDER BY created_at DESC, id').all();
-  return results.map(recordFromRow);
+  return { ...row, data: typeof row.data === 'string' ? JSON.parse(row.data) : row.data };
 }
 
 function recordProvince(record) {
@@ -232,22 +283,21 @@ function gpsProvince(gps) {
 async function handleRequest(request, env) {
   const { pathname } = new URL(request.url);
   const { method } = request;
-  const db = env.DB;
 
   if (pathname === '/api/logout' && method === 'POST')
     return json({}, 200, { 'Set-Cookie': cookie('', request, 0) });
 
   if (pathname === '/api/login' && method === 'POST') {
-    await ensureAdmin(db, env.ADMIN_EMAIL);
+    await ensureAdmin(env, env.ADMIN_EMAIL);
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-    if (!await allowLogin(db, ip))
+    if (!await allowLogin(env, ip))
       throw new HttpError(429, 'Trop d’essais. Réessayez dans 15 minutes.');
     const { email: rawEmail = '', password = '' } = await readJson(request);
     const email = String(rawEmail).trim().toLowerCase();
-    const user = await db.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
+    const user = await getUser(env, email);
     if (!user || !await passwordMatches(String(password), user.password_hash))
       throw new HttpError(401, 'Identifiants incorrects');
-    await db.prepare('DELETE FROM login_attempts WHERE ip = ?').bind(ip).run();
+    await supabaseRequest(env, `login_attempts?ip=eq.${encodeURIComponent(ip)}`, { method: 'DELETE' });
     return json(profile(user), 200, { 'Set-Cookie': await setSession(user, request, env.SESSION_SECRET) });
   }
 
@@ -261,17 +311,15 @@ async function handleRequest(request, env) {
     if (value.length < 10 || value === DEFAULT_PASSWORD || /^(.)\1*$/.test(value))
       throw new HttpError(400, '10 caractères minimum, différent du mot de passe par défaut et non répétitif.');
     const passwordHash = await hashPassword(value);
-    await db.prepare('UPDATE users SET password_hash = ?, must_change = 0 WHERE email = ?')
-      .bind(passwordHash, user.email).run();
-    const updated = { ...user, password_hash: passwordHash, must_change: 0 };
+    const updated = await updateUser(env, user.email, { password_hash: passwordHash, must_change: false });
     return json(profile(updated), 200, { 'Set-Cookie': await setSession(updated, request, env.SESSION_SECRET) });
   }
   if (user.must_change) throw new HttpError(403, 'Changez d’abord votre mot de passe');
 
   if (pathname === '/api/users' && method === 'GET') {
     if (user.role === 'agent') throw new HttpError(403, 'Accès réservé à l’administration');
-    const { results } = await db.prepare('SELECT email,role,province FROM users ORDER BY email').all();
-    return json(results.filter(item => user.role === 'admin' || item.province === user.province));
+    const users = await listUsers(env);
+    return json(users.filter(item => user.role === 'admin' || item.province === user.province));
   }
 
   if (pathname === '/api/users' && method === 'POST') {
@@ -281,16 +329,18 @@ async function handleRequest(request, env) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'E-mail invalide');
     if (!['agent', 'administration'].includes(role) || !PROVINCES.has(province))
       throw new HttpError(400, 'Rôle ou province invalide');
-    if (await db.prepare('SELECT email FROM users WHERE email = ?').bind(email).first())
+    if (await getUser(env, email))
       throw new HttpError(409, 'Ce compte existe déjà');
     const passwordHash = await hashPassword(DEFAULT_PASSWORD);
-    await db.prepare(`INSERT INTO users(email,password_hash,role,province,must_change)
-      VALUES(?,?,?,?,1)`).bind(email, passwordHash, role, province).run();
+    await supabaseRequest(env, 'users', {
+      method: 'POST',
+      body: { email, password_hash: passwordHash, role, province, must_change: true }
+    });
     return json({ email }, 201);
   }
 
   if (pathname === '/api/records' && method === 'GET')
-    return json((await listRecords(db)).filter(record => visibleTo(user, record)));
+    return json((await listRecords(env)).filter(record => visibleTo(user, record)));
 
   if (pathname === '/api/records' && method === 'POST') {
     const { type, status, data } = await readJson(request);
@@ -298,7 +348,7 @@ async function handleRequest(request, env) {
       throw new HttpError(400, 'Données invalides');
     if (user.role === 'agent' && !['complet', 'en_pause', 'ouvert'].includes(status))
       throw new HttpError(403, 'Statut réservé à l’administration');
-    const records = await listRecords(db);
+    const records = await listRecords(env);
     const locatedProvince = gpsProvince(data.gps);
     if (locatedProvince === undefined) throw new HttpError(400, 'Position GPS invalide');
     if (user.province && locatedProvince && locatedProvince !== user.province)
@@ -312,8 +362,7 @@ async function handleRequest(request, env) {
       const error = Geo.check(data, records, GEO_DATA.provinces);
       if (error) throw new HttpError(400, error);
       if (data.agent) {
-        const agent = await db.prepare('SELECT role,province FROM users WHERE email = ?')
-          .bind(String(data.agent).toLowerCase()).first();
+        const agent = await getUser(env, String(data.agent).toLowerCase());
         if (!agent || agent.role !== 'agent' || agent.province !== data.province)
           throw new HttpError(400, 'Agent responsable invalide');
       }
@@ -323,16 +372,18 @@ async function handleRequest(request, env) {
     const province = type === 'zone' ? data.province : user.province || locatedProvince;
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
-    await db.prepare(`INSERT INTO records(id,created_at,type,status,province,created_by,data)
-      VALUES(?,?,?,?,?,?,?)`).bind(id, createdAt, type, status, province, user.email, JSON.stringify(data)).run();
-    return json({ id, created_at: createdAt, type, status, province, created_by: user.email, data }, 201);
+    const [record] = await supabaseRequest(env, 'records', {
+      method: 'POST',
+      body: { id, created_at: createdAt, type, status, province, created_by: user.email, data }
+    });
+    return json(recordFromRow(record), 201);
   }
 
   const match = pathname.match(/^\/api\/records\/([0-9a-f-]{36})$/i);
   if (match && method === 'PATCH') {
     const { status } = await readJson(request);
     if (!STATUSES.has(status)) throw new HttpError(400, 'Statut invalide');
-    const records = await listRecords(db);
+    const records = await listRecords(env);
     const record = records.find(item => item.id === match[1]);
     if (!record || !visibleTo(user, record)) throw new HttpError(404, 'Fiche introuvable');
     if (user.role === 'agent' &&
@@ -345,16 +396,20 @@ async function handleRequest(request, env) {
     if (record.type === 'zone' && status === 'archive' &&
         records.some(item => item.type === 'zone' && item.status !== 'archive' && item.data.parent === record.id))
       throw new HttpError(409, 'Supprimez d’abord les îlots de ce secteur');
-    await db.prepare('UPDATE records SET status = ? WHERE id = ?').bind(status, record.id).run();
-    return json({ ...record, status });
+    const [updated] = await supabaseRequest(env,
+      `records?id=eq.${encodeURIComponent(record.id)}`, {
+        method: 'PATCH',
+        body: { status }
+      });
+    return json(recordFromRow(updated));
   }
 
   throw new HttpError(404, 'Introuvable');
 }
 
 export async function onRequest({ request, env }) {
-  if (!env.DB || !env.SESSION_SECRET)
-    return json({ error: 'Configuration Cloudflare incomplète (D1 ou SESSION_SECRET).' }, 503);
+  if (!env.SUPABASE_URL || !env.SUPABASE_KEY || !env.SESSION_SECRET)
+    return json({ error: 'Configuration Cloudflare incomplète (Supabase ou SESSION_SECRET).' }, 503);
   try {
     return await handleRequest(request, env);
   } catch (error) {

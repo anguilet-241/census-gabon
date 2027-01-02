@@ -27,17 +27,19 @@ Les mots de passe sont hachés côté serveur. Les agents sont limités à leur 
 
 ## Déployer sur Cloudflare Pages
 
-Le déploiement Cloudflare utilise Pages Functions et D1. La base `census-gabon-db` est configurée dans `wrangler.jsonc`. Appliquez-y la migration initiale :
+Le déploiement utilise Cloudflare Pages Functions pour l’API et Supabase pour les données. Dans le SQL Editor de Supabase, exécutez `schema.sql` pour créer ou compléter les tables et la fonction RPC de limitation des connexions.
+
+Dans **Settings → Variables and Secrets** du projet Pages, ajoutez `SUPABASE_URL`, `SUPABASE_KEY` (clé `service_role`, comme secret) et `SESSION_SECRET` (secret aléatoire long) pour Production et Preview. `ADMIN_EMAIL` est facultatif. N’ajoutez pas de liaison D1 et ne placez aucune clé dans le dépôt ou le navigateur. Utilisez `npm run check && npm test` comme commande de build et `public` comme répertoire de sortie. Les changements poussés sur la branche de production déclenchent le déploiement.
+
+Les fiches et comptes existants restent dans Supabase. Les mots de passe historiques (scrypt) doivent être convertis avant la première connexion Cloudflare. Dans un terminal ayant accès au projet, avec `DB_DRIVER=supabase`, `SUPABASE_URL` et `SUPABASE_KEY` configurés dans `.env`, réinitialisez l’administrateur (ou tous les comptes) :
 
 ```sh
-npx wrangler d1 migrations apply census-gabon-db --remote
+node outils/reinitialiser.js programmeur241@gmail.com
+# ou, pour réinitialiser tous les comptes :
+node outils/reinitialiser.js --all
 ```
 
-Si la base existait avant l’application et contient déjà `users` et `records` sans `login_attempts`, appliquez le contenu de `migrations/0002_login_attempts.sql` dans la console D1 de l’environnement concerné (Preview ou Production). La fonction de connexion utilise cette table pour limiter les tentatives.
-
-Dans Cloudflare, créez un projet Pages connecté à ce dépôt. Utilisez `npm run check && npm test` comme commande de build et `public` comme répertoire de sortie. Les fonctions API sont dans `functions/`. Dans **Settings → Functions → D1 database bindings**, ajoutez le binding `DB` vers `census-gabon-db` pour les environnements de production et d’aperçu. Ajoutez `SESSION_SECRET` comme secret Pages (une valeur aléatoire longue, par exemple générée avec `openssl rand -hex 32`) ; `ADMIN_EMAIL` est facultatif. Ne stockez aucun secret dans le dépôt.
-
-Appliquez les migrations D1 avant le premier déploiement, puis poussez les changements sur la branche configurée dans Pages. La première connexion utilise `programmeur241@gmail.com` et le mot de passe temporaire `0000000000`, sauf si `ADMIN_EMAIL` a été défini ; changez-le immédiatement. Cette base D1 est distincte des données locales, Supabase et PostgreSQL : celles-ci ne sont pas transférées automatiquement.
+Chaque compte réinitialisé reçoit le mot de passe temporaire `0000000000` et doit le changer à sa première connexion. L’application Node.js accepte désormais aussi le format PBKDF2 utilisé par Cloudflare. Le compte administrateur initial est `programmeur241@gmail.com`, sauf si `ADMIN_EMAIL` est défini.
 
 ## Organisation
 
@@ -46,7 +48,7 @@ Appliquez les migrations D1 avant le premier déploiement, puis poussez les chan
 - `public/data/gabon.json` : données géographiques de la carte.
 - `public/img/` : sceaux et armoiries.
 - `server.js`, `db/`, `schema.sql` : API Node.js, stockage et schéma SQL.
-- `functions/`, `migrations/`, `wrangler.jsonc` : API Cloudflare Pages, schéma D1 et configuration.
+- `functions/`, `wrangler.jsonc` : API Cloudflare Pages et configuration.
 
 L’imagerie satellite est chargée depuis Esri avec une connexion Internet. Les contours géographiques sont approximatifs et ne constituent pas des limites officielles. Les signalements ne transmettent aucune alerte aux services d’urgence.
 
