@@ -1,5 +1,8 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 const test = require('node:test');
+const { pathToFileURL } = require('node:url');
 
 class MemoryD1 {
   users = new Map();
@@ -59,8 +62,19 @@ class MemoryD1 {
   }
 }
 
+async function loadPagesFunction() {
+  const source = await fs.readFile(path.join(__dirname, '../functions/api/[[path]].js'), 'utf8');
+  const geoData = require('../public/data/gabon.json');
+  const geometryUrl = pathToFileURL(path.join(__dirname, '../public/js/geometry.js')).href;
+  const adaptedSource = source
+    .replace("import GEO_DATA from '../../public/data/gabon.json';", `const GEO_DATA = ${JSON.stringify(geoData)};`)
+    .replace("import Geo from '../../public/js/geometry.js';", `import Geo from '${geometryUrl}';`);
+  assert.notEqual(adaptedSource, source);
+  return import(`data:text/javascript;base64,${Buffer.from(adaptedSource).toString('base64')}`);
+}
+
 test('Pages Function logs in through D1 and signs a session with Worker APIs', async () => {
-  const { onRequest } = await import('../functions/api/[[path]].js');
+  const { onRequest } = await loadPagesFunction();
   const missingConfig = await onRequest({
     request: new Request('https://census.example/api/me'),
     env: {}

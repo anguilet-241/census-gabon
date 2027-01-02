@@ -1,8 +1,5 @@
 import Geo from '../../public/js/geometry.js';
-
-const GEO_DATA = (await import('../../public/data/gabon.json', {
-  with: { type: 'json' }
-})).default;
+import GEO_DATA from '../../public/data/gabon.json';
 const DEFAULT_PASSWORD = '0000000000';
 const PASSWORD_ITERATIONS = 210000;
 const MAX_BODY_SIZE = 100000;
