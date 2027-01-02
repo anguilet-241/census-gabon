@@ -33,7 +33,9 @@ Le déploiement Cloudflare utilise Pages Functions et D1. La base `census-gabon-
 npx wrangler d1 migrations apply census-gabon-db --remote
 ```
 
-Dans Cloudflare, créez un projet Pages connecté à ce dépôt. Utilisez `npm run check && npm test` comme commande de build et `public` comme répertoire de sortie. Les fonctions API sont dans `functions/`. Dans **Settings → Functions → D1 database bindings**, ajoutez le binding `DB` vers `census-gabon` pour les environnements de production et d’aperçu. Ajoutez `SESSION_SECRET` comme secret Pages (une valeur aléatoire longue, par exemple générée avec `openssl rand -hex 32`) ; `ADMIN_EMAIL` est facultatif. Ne stockez aucun secret dans le dépôt.
+Si la base existait avant l’application et contient déjà `users` et `records` sans `login_attempts`, appliquez le contenu de `migrations/0002_login_attempts.sql` dans la console D1 de l’environnement concerné (Preview ou Production). La fonction de connexion utilise cette table pour limiter les tentatives.
+
+Dans Cloudflare, créez un projet Pages connecté à ce dépôt. Utilisez `npm run check && npm test` comme commande de build et `public` comme répertoire de sortie. Les fonctions API sont dans `functions/`. Dans **Settings → Functions → D1 database bindings**, ajoutez le binding `DB` vers `census-gabon-db` pour les environnements de production et d’aperçu. Ajoutez `SESSION_SECRET` comme secret Pages (une valeur aléatoire longue, par exemple générée avec `openssl rand -hex 32`) ; `ADMIN_EMAIL` est facultatif. Ne stockez aucun secret dans le dépôt.
 
 Appliquez les migrations D1 avant le premier déploiement, puis poussez les changements sur la branche configurée dans Pages. La première connexion utilise `programmeur241@gmail.com` et le mot de passe temporaire `0000000000`, sauf si `ADMIN_EMAIL` a été défini ; changez-le immédiatement. Cette base D1 est distincte des données locales, Supabase et PostgreSQL : celles-ci ne sont pas transférées automatiquement.
 
